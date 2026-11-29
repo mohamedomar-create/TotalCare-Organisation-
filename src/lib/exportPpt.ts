@@ -23,7 +23,9 @@ export async function exportResultsPpt(subs: Submission[], people: number) {
   pptx.title = 'TotalCare people survey — results'
   pptx.company = 'TotalCare Egypt'
 
-  const ideas = allIdeas(subs).filter((i) => i.source === 'Company')
+  // Placeholders people typed to get past a required box ("N/A", "Empty", "-") are not ideas.
+  const JUNK = /^(n\/?a|none|nothing|empty|no|nil|null|-+|\.+|x+|لا يوجد|لايوجد|لا شيء|لاشيء|مفيش|لا|لا أعرف|لا اعرف)$/i
+  const ideas = allIdeas(subs).filter((i) => i.source === 'Company' && i.text.trim().length > 1 && !JUNK.test(i.text.trim()))
   const s: ResultsSummary = resultsSummary(subs, people, ideas.length)
   const depts = departmentResults(subs.filter((x) => (x.answers as { v?: number })?.v === 2))
   const date = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -44,7 +46,7 @@ export async function exportResultsPpt(subs: Submission[], people: number) {
     sl.addText(ar, { x: 8.5, y: 0.35, w: 4.3, h: 0.6, fontFace: FONT, fontSize: 20, color: MUTED, align: 'right', rtlMode: true })
     return sl
   }
-  const bars = (sl: PptxGenJS.Slide, labels: string[], values: number[], opts: { x: number; y: number; w: number; h: number; max?: number; suffix?: string }) => {
+  const bars = (sl: PptxGenJS.Slide, labels: string[], values: number[], opts: { x: number; y: number; w: number; h: number; max?: number; suffix?: string; decimals?: boolean }) => {
     if (!labels.length) { sl.addText('Not enough answers yet.', { x: opts.x, y: opts.y, w: opts.w, h: 0.5, fontFace: FONT, fontSize: 14, color: MUTED }); return }
     // PowerPoint draws horizontal bars bottom-up, so reverse to keep the biggest on top.
     sl.addChart(pptx.ChartType.bar, [{ name: 'Value', labels: [...labels].reverse(), values: [...values].reverse() }], {
@@ -52,7 +54,7 @@ export async function exportResultsPpt(subs: Submission[], people: number) {
       catAxisLabelFontFace: FONT, catAxisLabelFontSize: 12, catAxisLabelColor: INK,
       valAxisHidden: true, valGridLine: { style: 'none' }, valAxisMinVal: 0, ...(opts.max ? { valAxisMaxVal: opts.max } : {}),
       showValue: true, dataLabelFontFace: FONT, dataLabelFontSize: 12, dataLabelColor: INK, dataLabelPosition: 'outEnd',
-      dataLabelFormatCode: opts.suffix ? `0.0"${opts.suffix}"` : '0', showLegend: false,
+      dataLabelFormatCode: opts.decimals ? '0.0' : '0', showLegend: false,
     })
   }
   const list = (sl: PptxGenJS.Slide, title: string, items: { text: string; count: number }[], x: number, y: number, w: number, color: string) => {
@@ -88,7 +90,7 @@ export async function exportResultsPpt(subs: Submission[], people: number) {
   const ranked = s.departments.filter((d) => d.avg !== null).sort((a, b) => b.avg! - a.avg!)
   const r = slide('How each department is rated', 'تقييم الإدارات')
   r.addText('Average score from colleagues in other departments (out of 10). A team’s rating of itself is not counted; shown once 3+ people rated it.', { x: 0.5, y: 1.0, w: 12.3, h: 0.5, fontFace: FONT, fontSize: 12, color: MUTED })
-  bars(r, ranked.map((d) => `${deptByKey(d.key)?.name} (${d.n})`), ranked.map((d) => d.avg!), { x: 0.5, y: 1.5, w: 12.3, h: 5.3, max: 10 })
+  bars(r, ranked.map((d) => `${deptByKey(d.key)?.name} (${d.n})`), ranked.map((d) => d.avg!), { x: 0.5, y: 1.5, w: 12.3, h: 5.3, max: 10, decimals: true })
 
   // 4. Highlights
   const h = slide('Highlights', 'أهم النتايج')
@@ -147,15 +149,27 @@ export async function exportResultsPpt(subs: Submission[], people: number) {
     list(sl, 'Their ideas · أفكار', full ? topMentions(full.ideas.filter((x) => !x.self), 3).filter((x) => x.count >= 2) : [], 8.9, 2.7, 4, TEAL)
   }
 
-  // 8. Ideas (super admin only: this export is the super admin's)
-  const perSlide = 16
-  for (let i = 0; i < Math.max(1, Math.ceil(ideas.length / perSlide)); i++) {
-    const sl = slide(`Ideas to develop TotalCare${ideas.length > perSlide ? ` (${i + 1})` : ''}`, 'أفكار لتطوير الشركة')
-    const chunk = ideas.slice(i * perSlide, (i + 1) * perSlide)
-    if (!chunk.length) { sl.addText('No ideas yet.', { x: 0.5, y: 1.3, w: 12, h: 0.5, fontFace: FONT, fontSize: 14, color: MUTED }); continue }
-    const half = Math.ceil(chunk.length / 2)
-    ;[chunk.slice(0, half), chunk.slice(half)].forEach((col, j) => {
-      sl.addText(col.map((idea) => ({ text: idea.text, options: { bullet: true, breakLine: true } })), { x: 0.5 + j * 6.2, y: 1.2, w: 6, h: 5.6, fontFace: FONT, fontSize: 13, color: INK, valign: 'top', paraSpaceAfter: 6 })
+  // 8. Ideas (super admin only: this export is the super admin's). Slides are filled by text length,
+  // so long ideas never run off the slide; Arabic ideas read right to left.
+  const COLUMN_BUDGET = 1250 // characters that fit in one column at 12 pt
+  const ideaCols: string[][] = [[]]
+  let used = 0
+  for (const idea of ideas.map((i) => i.text.trim().replace(/\s+/g, ' '))) {
+    const cost = Math.max(80, idea.length) + 40
+    if (used + cost > COLUMN_BUDGET && ideaCols[ideaCols.length - 1].length) { ideaCols.push([]); used = 0 }
+    ideaCols[ideaCols.length - 1].push(idea)
+    used += cost
+  }
+  const slides = Math.max(1, Math.ceil(ideaCols.length / 2))
+  for (let i = 0; i < slides; i++) {
+    const sl = slide(`Ideas to develop TotalCare${slides > 1 ? ` (${i + 1} of ${slides})` : ''}`, 'أفكار لتطوير الشركة')
+    if (!ideas.length) { sl.addText('No ideas yet.', { x: 0.5, y: 1.3, w: 12, h: 0.5, fontFace: FONT, fontSize: 14, color: MUTED }); continue }
+    if (i === 0) sl.addText(`${ideas.length} ideas, as people wrote them (placeholders such as “N/A” left out).`, { x: 0.5, y: 0.95, w: 12.3, h: 0.35, fontFace: FONT, fontSize: 11, color: MUTED })
+    ideaCols.slice(i * 2, i * 2 + 2).forEach((col, j) => {
+      sl.addText(col.map((text) => {
+        const arabic = /[\u0600-\u06FF]/.test(text) && !/[a-z]{4,}/i.test(text.replace(/odoo|crm|erp|whatsapp|kpi/gi, ''))
+        return { text, options: { bullet: true, breakLine: true, ...(arabic ? { rtlMode: true, align: 'right' as const } : { align: 'left' as const }) } }
+      }), { x: 0.5 + j * 6.2, y: 1.35, w: 6, h: 5.5, fontFace: FONT, fontSize: 12, color: INK, valign: 'top', paraSpaceAfter: 5 })
     })
   }
 
