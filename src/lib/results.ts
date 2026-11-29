@@ -1,6 +1,7 @@
 // Results of the department survey (answers v2).
 import { SURVEY_DEPARTMENTS, deptByKey, type SurveyAnswers } from './survey'
 import { normalize } from './quality'
+import { answerGroup, getMerges, nameResolver } from './unify'
 import type { Submission } from './types'
 
 export const isV2 = (s: Submission) => Boolean((s.answers as SurveyAnswers | undefined)?.v === 2)
@@ -100,12 +101,12 @@ export interface Ranked {
 }
 
 /** Ranks names or department keys from top-3 lists. Spelling variants of the same name are merged. */
-export function rankNominations(lists: string[][], labelFor: (raw: string) => string = (x) => x): Ranked[] {
+export function rankNominations(lists: string[][], labelFor: (raw: string) => string = (x) => x, keyFor: (raw: string) => string = normalize): Ranked[] {
   const map = new Map<string, Ranked & { spellings: Map<string, number> }>()
   for (const list of lists) {
     list.forEach((raw, i) => {
       if (!raw?.trim() || i > 2) return
-      const key = normalize(raw)
+      const key = keyFor(raw)
       if (!key) return
       const r = map.get(key) ?? { key, label: '', points: 0, firsts: 0, votes: 0, spellings: new Map() }
       r.points += 3 - i
@@ -116,21 +117,31 @@ export function rankNominations(lists: string[][], labelFor: (raw: string) => st
     })
   }
   return [...map.values()]
-    .map(({ spellings, ...r }) => ({ ...r, label: labelFor([...spellings].sort((a, b) => b[1] - a[1])[0][0]) }))
+    .map(({ spellings, ...r }) => ({ ...r, label: labelFor(nameLabel(r.key) ?? [...spellings].sort((a, b) => b[1] - a[1])[0][0]) }))
     .sort((a, b) => b.points - a.points || b.firsts - a.firsts || a.label.localeCompare(b.label))
 }
 
+/** The name the super admin gave a group of spellings, if any. */
+function nameLabel(key: string) {
+  if (!key.startsWith('m:')) return undefined
+  return Object.values(getMerges().names ?? {}).find((label) => `m:${normalize(label)}` === key)
+}
+
+/** Names are grouped across spellings and scripts ("Amr Hakem" = "عمرو حاكم"); see unify.ts. */
 export function nominations(subs: Submission[]) {
+  const lists = (field: 'best_managers' | 'best_employees') => subs.map((s) => (ans(s)[field] ?? []).map((n) => n.name))
+  const ranked = (field: 'best_managers' | 'best_employees') => { const l = lists(field); return rankNominations(l, undefined, nameResolver(l.flat())) }
   return {
-    managers: rankNominations(subs.map((s) => (ans(s).best_managers ?? []).map((n) => n.name))),
+    managers: ranked('best_managers'),
     departments: rankNominations(subs.map((s) => ans(s).best_departments ?? []), (k) => deptByKey(k)?.name ?? k),
-    employees: rankNominations(subs.map((s) => (ans(s).best_employees ?? []).map((n) => n.name))),
+    employees: ranked('best_employees'),
   }
 }
 
 /** Reasons people gave for a nominee (to explain the award). */
 export function reasonsFor(subs: Submission[], field: 'best_managers' | 'best_employees', key: string) {
-  return subs.flatMap((s) => (ans(s)[field] ?? []).filter((n) => normalize(n.name) === key && n.reason?.trim()).map((n) => n.reason!.trim()))
+  const resolve = nameResolver(subs.flatMap((s) => (ans(s)[field] ?? []).map((n) => n.name)))
+  return subs.flatMap((s) => (ans(s)[field] ?? []).filter((n) => resolve(n.name) === key && n.reason?.trim()).map((n) => n.reason!.trim()))
 }
 
 export interface Grouped {
@@ -138,22 +149,23 @@ export interface Grouped {
   count: number
 }
 
-/** Groups short answers that are the same after normalising; most frequent first. */
+/** Groups short answers with the same meaning (spelling, English/Arabic, merges); most frequent first. */
 export function groupAnswers(lists: string[][]): Grouped[] {
-  const map = new Map<string, { text: string; count: number; spellings: Map<string, number> }>()
+  const map = new Map<string, { text: string; label?: string; count: number; spellings: Map<string, number> }>()
   for (const list of lists) {
     for (const raw of list) {
       const t = raw?.trim()
       if (!t) continue
-      const key = normalize(t)
-      const g = map.get(key) ?? { text: t, count: 0, spellings: new Map() }
+      const { key, label } = answerGroup(t)
+      if (!key) continue
+      const g = map.get(key) ?? { text: t, label, count: 0, spellings: new Map() }
       g.count++
       g.spellings.set(t, (g.spellings.get(t) ?? 0) + 1)
       map.set(key, g)
     }
   }
   return [...map.values()]
-    .map((g) => ({ text: [...g.spellings].sort((a, b) => b[1] - a[1])[0][0], count: g.count }))
+    .map((g) => ({ text: g.label ?? [...g.spellings].sort((a, b) => b[1] - a[1])[0][0], count: g.count }))
     .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text))
 }
 
@@ -400,13 +412,69 @@ export function topMentions(comments: { text: string }[], limit = 3) {
     const seen = new Set<string>()
     for (const part of (c.text ?? '').split(/[,،؛;\n]+/)) {
       const text = part.trim()
-      const key = normalize(text)
+      const { key, label } = answerGroup(text)
       if (!key || seen.has(key)) continue
       seen.add(key)
-      const row = counts.get(key) ?? { text, count: 0 }
+      const row = counts.get(key) ?? { text: label ?? text, count: 0 }
       row.count++
       counts.set(key, row)
     }
   }
   return [...counts.values()].sort((a, b) => b.count - a.count || a.text.localeCompare(b.text)).slice(0, limit)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The results summary (Results page and PowerPoint): the same counting as the full dashboard,
+// with names and answers unified, and the presentation thresholds applied.
+// ---------------------------------------------------------------------------------------------
+export interface SummaryCount { text: string; count: number }
+export interface SummaryNominee { name?: string; key?: string; points: number; votes: number; firsts: number }
+export interface SummaryDept { key: string; n: number; avg: number | null; high: number | null; low: number | null; strengths: SummaryCount[]; weaknesses: SummaryCount[] }
+export interface ResultsSummary {
+  allowed: boolean
+  responses: number
+  people: number
+  company: { avg: number | null; n: number; high: number; low: number }
+  departments: SummaryDept[]
+  problems: SummaryCount[]
+  strengths: SummaryCount[]
+  best_departments: SummaryNominee[]
+  best_managers: SummaryNominee[]
+  best_employees: SummaryNominee[]
+  ideas: number
+}
+
+/** A department's score needs 3+ ratings from other departments; a written answer or a name needs 2+ people. */
+export function resultsSummary(subs: Submission[], people: number, ideas: number): ResultsSummary {
+  const v2 = subs.filter(isV2)
+  const scores = otherScores(v2)
+  const atLeast2 = <T extends { count: number }>(xs: T[]) => xs.filter((x) => x.count >= 2)
+  const noms = nominations(v2)
+  const pick = (xs: Ranked[], dept = false) => xs.filter((x) => x.votes >= 2).slice(0, 3)
+    .map((x) => ({ ...(dept ? { key: x.key } : { name: x.label }), points: x.points, votes: x.votes, firsts: x.firsts }))
+  const company = companyResults(v2)
+  return {
+    allowed: true,
+    responses: v2.length,
+    people,
+    company: { avg: avg(scores), n: scores.length, high: scores.filter((x) => x >= 9).length, low: scores.filter((x) => x <= 4).length },
+    departments: departmentResults(v2).filter((d) => d.n > 0).map((d) => {
+      const okN = d.n >= MIN_GROUP
+      const scoresFor = v2.flatMap((s) => { const a = ans(s); const r = a.depts?.[d.key]; return r && !r.skip && typeof r.score === 'number' && a.my_dept !== d.key ? [r.score] : [] })
+      return {
+        key: d.key, n: d.n,
+        avg: okN ? d.average : null,
+        high: okN ? scoresFor.filter((x) => x >= 9).length : null,
+        low: okN ? scoresFor.filter((x) => x <= 4).length : null,
+        strengths: okN ? atLeast2(topMentions(d.strengths.filter((c) => !c.self), 3)) : [],
+        weaknesses: okN ? atLeast2(topMentions(d.weaknesses.filter((c) => !c.self), 3)) : [],
+      }
+    }),
+    problems: atLeast2(company.problems).slice(0, 6),
+    strengths: atLeast2(company.strengths).slice(0, 6),
+    best_departments: pick(noms.departments, true),
+    best_managers: pick(noms.managers),
+    best_employees: pick(noms.employees),
+    ideas,
+  }
 }

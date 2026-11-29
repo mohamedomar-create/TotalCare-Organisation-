@@ -2,24 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Award, CheckCircle2, Crown, EyeOff, Lightbulb, Maximize2, MessageSquareQuote, ShieldCheck, ThumbsDown, ThumbsUp, TrendingUp, Users } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ARABIC, SURVEY_DEPARTMENTS, deptByKey } from '../lib/survey'
+import { resultsSummary, type ResultsSummary, type SummaryCount, type SummaryNominee } from '../lib/results'
+import { useAuth } from '../lib/auth'
+import type { Submission } from '../lib/types'
+import ExportPptButton from '../components/ExportPptButton'
 
-interface Count { text: string; count: number }
-interface Nominee { name?: string; key?: string; points: number; votes: number; firsts: number }
-interface DeptRow { key: string; n: number; avg: number | null; high: number | null; low: number | null; strengths: Count[]; weaknesses: Count[] }
-interface Summary {
-  allowed: boolean
-  published: boolean
-  responses?: number
-  people?: number
-  company?: { avg: number | null; n: number; high: number; low: number }
-  departments?: DeptRow[]
-  problems?: Count[]
-  strengths?: Count[]
-  best_departments?: Nominee[]
-  best_managers?: Nominee[]
-  best_employees?: Nominee[]
-  ideas?: number
-}
+type Count = SummaryCount
+type Nominee = SummaryNominee
 
 /** Plain words for a 1–10 score, so anyone can read it at a glance. */
 function verdict(avg: number | null) {
@@ -83,27 +72,33 @@ function Podium({ title, arTitle, items, dept }: { title: string; arTitle: strin
 }
 
 export default function Results() {
-  const [data, setData] = useState<Summary | null>(null)
+  const { profile } = useAuth()
+  const [data, setData] = useState<ResultsSummary | { allowed: false } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const pageRef = useRef<HTMLDivElement>(null)
 
+  // Anonymous answers (no names, dates or idea texts) counted here with the same rules as the full
+  // dashboard, so names and answers written differently are unified everywhere.
   const load = useCallback(async () => {
-    const { data, error } = await supabase.rpc('results_summary')
-    if (error) return setError(/results_summary/.test(error.message) ? 'Run supabase/migrations/0013_results_for_everyone.sql first.' : error.message)
-    setData(data as Summary)
+    const { data, error } = await supabase.rpc('results_data')
+    if (error) return setError(/results_data/.test(error.message) ? 'Run supabase/migrations/0018_results_data.sql first.' : error.message)
+    const d = data as { allowed: boolean; people?: number; ideas?: number; answers?: object[] }
+    if (!d?.allowed) return setData({ allowed: false })
+    const subs = (d.answers ?? []).map((answers, i) => ({ id: `r${i}`, status: 'submitted', answers } as unknown as Submission))
+    setData(resultsSummary(subs, d.people ?? 0, d.ideas ?? 0))
   }, [])
   useEffect(() => { void load() }, [load])
 
   if (error) return <div className="page"><p className="error">{error}</p></div>
   if (!data) return <div className="page"><p className="muted">Loading the results…</p></div>
-  if (!data.allowed) {
+  if (!data.allowed || !('responses' in data)) {
     return (
       <div className="page narrow-page center-text">
         <div className="card">
           <EyeOff size={40} className="muted" />
           <h1>Results are private</h1>
           <p lang="ar" dir="rtl">النتايج للإدارة بس</p>
-          <p className="muted">Only the super admin and management can see the results.</p>
+          <p className="muted">Only the super admin, management and survey admins can see the results.</p>
         </div>
       </div>
     )
@@ -127,8 +122,9 @@ export default function Results() {
           <p className="muted">Combined answers from {responses} {responses === 1 ? 'colleague' : 'colleagues'}. No names are shown with any answer.</p>
         </div>
         <div className="results-actions">
+          {profile?.role === 'admin' && <ExportPptButton />}
           <button type="button" className="secondary" onClick={() => void pageRef.current?.requestFullscreen?.()}><Maximize2 size={15} /> Present</button>
-          <span className="pill tone-amber">Only you and management can see this page</span>
+          <span className="pill tone-amber">Private: super admin, management and survey admins</span>
         </div>
       </header>
 

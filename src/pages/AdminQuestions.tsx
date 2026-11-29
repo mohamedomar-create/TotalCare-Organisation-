@@ -32,7 +32,7 @@ export default function AdminQuestions() {
 
   async function save() {
     // Store only what differs from the original wording.
-    const content: SurveyContent = { texts: {}, lists: {}, departments: {} }
+    const content: SurveyContent = { texts: {}, lists: {}, departments: {}, merges: currentContent().merges } // keep name/answer merges
     for (const k of Object.keys(TEXT_DEFAULTS) as TextKey[]) {
       const t = { en: texts[k].en.trim(), ar: texts[k].ar.trim() }
       if (!t.en || !t.ar) return setNotice({ ok: false, text: `“${TEXT_DEFAULTS[k].en}” needs both English and Arabic.` })

@@ -72,13 +72,30 @@ Everyone can take part, with or without a company e-mail:
 | Role | Pages |
 |---|---|
 | Staff | The survey only: no menu and no links to anything else. Send always responds: if the "with my name / anonymously" choice is missing, it points to it. People who joined by link get no sign-out button, because they couldn't sign back in |
-| Survey admin | Home, My survey, Speak up safely, You said we did, **Invitations**, **Coverage**. No results: Coverage shows the % completed (sent, started but not sent, not started, invited, joined) and answers per department as counts |
+| Survey admin | Home, My survey, Speak up safely, You said we did, **Results summary**, **Invitations**, **Coverage** (the % completed). Not the full dashboard, single responses, the unify page or the PowerPoint export |
 | Management | Home, My survey, Speak up safely, You said we did, Results summary |
 | Super admin | All of the above, plus Full dashboard, Responses, Speak-up inbox, Departments & people, Users & roles, E-mail, **Settings** |
 
 **Survey questions** (`/admin/questions`, super admin) lets you reword every question in English and Arabic, edit the answer-choice lists (one per line, `English | Arabic`) and rename departments. Only changes are stored, each with an "Original" button. The steps, the 8 departments and the number of answers stay fixed so results stay comparable; answers already sent keep the wording they were given with.
 
 **Settings** holds the switches: who can answer (invited people only, or any company e-mail too), surveys per person, and **Start fresh**. Results are only for the super admin and management (use **Present** to show them in a meeting). Start fresh lets you choose what to delete — survey answers, speak-up messages and feedback, invitations, accounts that joined by link, initiatives — after typing DELETE. Your account, other e-mail accounts, departments and settings are always kept. A single response can also be deleted from its page, and a single invitation from the Invitations list. The old first-survey dashboard (`/admin/pulse`) and Reports (`/reports`) now redirect to Settings and to the results page.
+
+## Same names and answers
+
+People write the same thing differently, so results unify it before counting (`src/lib/unify.ts`, used by the results summary, the full dashboard and the PowerPoint):
+- **Names:** "amr hakem" = "Amr Hakeem" = "عمرو حاكم" = "م. عمرو حاكم" = "Amr Hakem - Sales". Spelling, doubled letters, titles (Dr, Eng, م., دكتور, بشمهندس…), notes after a dash, the Arabic "ال" and English/Arabic script are ignored. A first name joins a full name when exactly one fits ("Mazen" → "Mazen Yacout"). Different people can sound alike (Omar / Amr, Eman / Ayman), so automatic joins are flagged for review.
+- **Answers:** "Sales" = "مبيعات" = "المبيعات" = "قسم المبيعات"; an Arabic answer equal to a ready choice's Arabic counts as that choice.
+- **Same names & answers** (`/admin/unify`, super admin) shows every group with a live preview of the ranking: rename a group, move a spelling, keep one apart, or merge two groups. Decisions are saved with the survey wording and apply everywhere.
+
+## PowerPoint
+
+**Export to PowerPoint** (super admin, on the results summary and the full dashboard) builds an editable deck in the browser (PptxGenJS): title, key numbers, departments ranked (chart), highlights, company problems and strengths (charts), the best, one slide per department, all ideas, and how anonymity was kept.
+
+## Tests
+
+- `npm test`: unit tests (answer checks, results, unification, editable wording).
+- `cd tests/db && npm install && npm test`: every migration in an in-memory Postgres, with the access and privacy rules checked as real users.
+- `npm run build:demo`, serve `dist-demo` on port 4190, then `node tests/e2e/core.mjs` and `node tests/e2e/unify.mjs`: browser checks on the demo build.
 
 ## Results for everyone
 
@@ -105,7 +122,7 @@ Staff are told this in the survey. The rules are enforced by Postgres row-level 
 ## Setup
 
 1. Create a Supabase project at https://supabase.com.
-2. In the **SQL editor**, run the files in `supabase/migrations/` in order (`0006_survey_v2.sql` adds anonymous answers, Speak up safely and initiatives; `0007_invitations.sql` adds invitations; `0008_small_team_privacy.sql` keeps anonymous answers safe in a small team; `0009_roles_super_admin.sql` adds the super admin and survey admins and one-tap joining; `0010_hardening.sql` applies two small fixes from the Supabase security advisor; `0011_company_email_invitations.sql` lets an invitation give a company e-mail its role, e.g. Survey admin; `0012_one_person_one_link.sql` switches off shared links and makes everyone need an invitation, so votes can't exceed the number of people invited; `0013_results_for_everyone.sql` adds the results page for everyone; `0014_survey_names.sql` fills the name lists from everyone invited, not only people who already joined; `0015_start_fresh.sql` adds Start fresh and deleting a single response; `0016_survey_content.sql` stores the super admin's edits to the survey wording; `0017_results_admin_only.sql` limits results to the super admin and management and gives survey admins completion numbers). Files run in the SQL editor don’t appear under Database → Migrations; that list only shows migrations applied through the CLI or API. Optionally run `supabase/seed.sql` for example data.
+2. In the **SQL editor**, run the files in `supabase/migrations/` in order (`0006_survey_v2.sql` adds anonymous answers, Speak up safely and initiatives; `0007_invitations.sql` adds invitations; `0008_small_team_privacy.sql` keeps anonymous answers safe in a small team; `0009_roles_super_admin.sql` adds the super admin and survey admins and one-tap joining; `0010_hardening.sql` applies two small fixes from the Supabase security advisor; `0011_company_email_invitations.sql` lets an invitation give a company e-mail its role, e.g. Survey admin; `0012_one_person_one_link.sql` switches off shared links and makes everyone need an invitation, so votes can't exceed the number of people invited; `0013_results_for_everyone.sql` adds the results page for everyone; `0014_survey_names.sql` fills the name lists from everyone invited, not only people who already joined; `0015_start_fresh.sql` adds Start fresh and deleting a single response; `0016_survey_content.sql` stores the super admin's edits to the survey wording; `0017_results_admin_only.sql` gives survey admins completion numbers; `0018_results_data.sql` lets the super admin, management and survey admins read the results data (no authors, dates, idea texts, reward codes or reasons). Files run in the SQL editor don’t appear under Database → Migrations; that list only shows migrations applied through the CLI or API. Optionally run `supabase/seed.sql` for example data.
 3. Under **Authentication → URL configuration**, set the Site URL to where the app will be hosted (for local development, `http://localhost:5173`).
 4. Copy `.env.example` to `.env` and fill in the project URL and anon key from **Project Settings → API**.
 5. Install and run:

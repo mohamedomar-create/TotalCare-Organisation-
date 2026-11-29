@@ -1,0 +1,8 @@
+{
+  "name": "totalcare-db-tests",
+  "private": true,
+  "type": "module",
+  "description": "Runs every migration in an in-memory Postgres and checks the access and privacy rules as real users.",
+  "scripts": { "test": "node run.mjs ../../supabase/migrations" },
+  "dependencies": { "@electric-sql/pglite": "^0.2.17" }
+}

@@ -26,3 +26,4 @@ dist-ssr
 .env
 .env.local
 dist-demo
+tests/*/node_modules

@@ -3,6 +3,7 @@ import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import {
   Send,
   ClipboardList,
+  Combine,
   Megaphone,
   Rocket,
   ShieldCheck,
@@ -63,6 +64,7 @@ import Join from './pages/Join'
 import Results from './pages/Results'
 import AdminSettings from './pages/AdminSettings'
 import AdminQuestions from './pages/AdminQuestions'
+import AdminUnify from './pages/AdminUnify'
 import AdminInvitations from './pages/AdminInvitations'
 
 function RequireRole({ roles, children }: { roles: Role[]; children: React.ReactNode }) {
@@ -175,7 +177,7 @@ export default function App() {
           <NavLink to="/vision"><ClipboardList size={18} /> My survey</NavLink>
           <NavLink to="/speak-up"><ShieldCheck size={18} /> Speak up safely</NavLink>
           <NavLink to="/initiatives"><Rocket size={18} /> You said, we did</NavLink>
-          {(role === 'management' || isAdmin) && <NavLink to="/results"><BarChart3 size={18} /> Results summary</NavLink>}
+          {(role === 'management' || isAdmin || role === 'distributor') && <NavLink to="/results"><BarChart3 size={18} /> Results summary</NavLink>}
 
           {FEATURES.community && (
             <>
@@ -212,6 +214,7 @@ export default function App() {
               <NavLink to="/admin/safe-voice"><ShieldCheck size={18} /> Speak-up inbox</NavLink>
               {FEATURES.community && <NavLink to="/admin/community"><Sparkles size={18} /> Community</NavLink>}
               <NavLink to="/admin/questions"><ClipboardList size={18} /> Survey questions</NavLink>
+              <NavLink to="/admin/unify"><Combine size={18} /> Same names & answers</NavLink>
               <NavLink to="/admin/directory"><BookUser size={18} /> Departments & people</NavLink>
               <NavLink to="/admin/users"><Users size={18} /> Users & roles</NavLink>
               <NavLink to="/admin/email"><Mail size={18} /> E-mail</NavLink>
@@ -238,7 +241,8 @@ export default function App() {
         <Routes>
           <Route path="/" element={FEATURES.community ? <Home /> : <SurveyHome />} />
           <Route path="/vision" element={<MyVision />} />
-          <Route path="/results" element={<RequireRole roles={['admin', 'management']}><Results /></RequireRole>} />
+          <Route path="/results" element={<RequireRole roles={['admin', 'management', 'distributor']}><Results /></RequireRole>} />
+          <Route path="/admin/unify" element={<RequireRole roles={['admin']}><AdminUnify /></RequireRole>} />
           <Route path="/vision/:id" element={<VisionWizard />} />
           <Route path="/speak-up" element={<SpeakUp />} />
           <Route path="/initiatives" element={<Initiatives />} />

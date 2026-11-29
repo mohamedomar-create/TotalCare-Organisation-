@@ -5,6 +5,7 @@
 import {
   ARABIC, DEPT_IDEA_PICKS, DEPT_STRENGTH_PICKS, DEPT_WEAKNESS_PICKS, PROBLEM_SUGGESTIONS, STRENGTH_SUGGESTIONS, SURVEY_DEPARTMENTS,
 } from './survey'
+import { setMerges, type Merges } from './unify'
 
 export interface Bilingual { en: string; ar: string }
 
@@ -60,6 +61,8 @@ export interface SurveyContent {
   texts?: Partial<Record<TextKey, Bilingual>>
   lists?: Partial<Record<ListKey, Pair[]>>
   departments?: Record<string, { name?: string; ar?: string }>
+  /** the super admin's decisions on which names / answers count as the same (see unify.ts) */
+  merges?: Merges
 }
 
 // Originals, kept to fill gaps and to reset.
@@ -81,6 +84,7 @@ export const currentContent = () => current
 /** Apply saved changes over the originals (also used after the admin saves). */
 export function applySurveyContent(content: SurveyContent | null | undefined) {
   current = content ?? {}
+  setMerges(current.merges)
   for (const k of Object.keys(TEXT_DEFAULTS) as TextKey[]) {
     const o = current.texts?.[k]
     texts[k] = { en: o?.en?.trim() || TEXT_DEFAULTS[k].en, ar: o?.ar?.trim() || TEXT_DEFAULTS[k].ar }

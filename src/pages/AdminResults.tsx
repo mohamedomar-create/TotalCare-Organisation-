@@ -10,6 +10,7 @@ import {
   MIN_GROUP, allIdeas, applySegment, audit, companyResults, companyScore, crossMatrix, departmentResults, highlights, isV2, nominations,
   reasonsFor, themeCounts, topMentions, type DeptResult, type Ranked, type Segment, type ThemeRow,
 } from '../lib/results'
+import ExportPptButton from '../components/ExportPptButton'
 import { PLAYBOOK } from '../lib/initiatives'
 import { MY_DEPARTMENT_EXTRA, SURVEY_DEPARTMENTS, deptByKey, type SurveyAnswers } from '../lib/survey'
 import { CountUp } from '../components/ui'
@@ -208,6 +209,7 @@ export default function AdminResults() {
           <p className="muted">{sent.length} answers{segmented && !tooSmall ? ` · showing ${subs.length} that match the filter` : ''} · names are never shown here.</p>
         </div>
         <div className="row no-print">
+          <ExportPptButton />
           <button type="button" className="secondary" onClick={() => window.print()}><Printer size={15} /> Print / PDF</button>
           <button type="button" className="secondary" onClick={() => downloadResults(subs)}><Download size={15} /> Export</button>
           <Link to="/admin/settings" className="button secondary"><Settings2 size={15} /> Settings</Link>

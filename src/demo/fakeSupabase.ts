@@ -2,7 +2,7 @@
 // Demo mode only (VITE_DEMO=1): answers every Supabase call in the browser from sample data,
 // so the survey and dashboard can be tried with nothing saved to TotalCare.
 const REF = 'ijsxhfvtcvvvjqxwvjlo'
-const STORE = 'tc-demo-v6'
+const STORE = 'tc-demo-v7'
 const ADMIN = { id: 'aaaaaaaa-0000-0000-0000-000000000001', email: 'mohamed.omar@totalcareegypt.com', full_name: 'Mohamed Omar', role: 'admin' }
 const STAFF = { id: 'bbbbbbbb-0000-0000-0000-000000000002', email: 'sara.ali@totalcareegypt.com', full_name: 'Sara Ali', role: 'staff' }
 const HELPER = { id: 'cccccccc-0000-0000-0000-000000000003', email: 'nour.hassan@totalcareegypt.com', full_name: 'Nour Hassan', role: 'distributor' }
@@ -29,9 +29,9 @@ const COMMENTS = {
   hr_legal: { s: ['Contracts are clear', 'بيتعاملوا باحترام'], w: ['Slow approvals for leaves and loans', 'No clear career path', 'Late replies on insurance'], i: ['Career ladder for engineers and reps'] },
 }
 const BASE_SCORE = { marketing: 6.5, installations: 7.8, collections: 5.4, accounting: 4.3, sales: 7.4, maintenance: 8.6, purchasing: 5.8, hr_legal: 6.2 }
-const MANAGERS = ['Eng. Ahmed Hassan', 'Dr. Hala Mostafa', 'Tarek Fawzy', 'م. احمد حسن', 'Mona Adel']
+const MANAGERS = ['Eng. Ahmed Hassan', 'Dr. Hala Mostafa', 'Tarek Fawzy', 'م. احمد حسن', 'Mona Adel', 'amr hakem', 'Amr Hakeem', 'عمرو حاكم']
 const EMPLOYEES = ['Mona Adel', 'Karim Mostafa', 'Hana Farouk', 'mona adel', 'Omar Khaled', 'Laila Samir', 'كريم مصطفى']
-const PROBLEMS = ['Late payments & collections', 'Too many signatures / approvals', 'Work runs on WhatsApp, not a system', 'Customs & import delays', 'Salary not keeping up with prices', 'Stock or spare parts not available on time', 'Government tenders pay late']
+const PROBLEMS = ['تأخير التحصيل والمدفوعات', 'Late payments & collections', 'Too many signatures / approvals', 'Work runs on WhatsApp, not a system', 'Customs & import delays', 'Salary not keeping up with prices', 'Stock or spare parts not available on time', 'Government tenders pay late']
 const STRENGTHS = ['Hospitals and doctors trust us', 'Strong brands and suppliers', 'Experienced engineers and technicians', 'Good team spirit', 'Salaries paid on time']
 const IDEAS = ['One approval matrix: max 2 signatures for any order', 'Monthly TotalCare Star award per department', 'Move all orders to Odoo', 'Route planning by area to cut traffic time', 'Shared demo-device calendar', 'Training day every month on new products', 'Weekly collections war-room']
 const LEVELS = ['Staff / technician', 'Engineer / specialist / rep', 'Supervisor / team lead', 'Manager / head', 'Driver / worker / assistant']
@@ -113,6 +113,20 @@ const rpc = {
     if (p_invitations) { out.invitations = db.invitations.length; db.invitations = [] }
     if (p_initiatives) { out.initiatives = db.initiatives.length; db.initiatives = []; db.initiative_updates = []; db.initiative_supporters = [] }
     return out
+  },
+  results_data: () => {
+    if (!(distributes() || currentUser.role === 'management')) return { allowed: false }
+    const pickDept = (d) => Object.fromEntries(Object.entries(d ?? {}).map(([k, r]) => [k, { score: r.score, skip: r.skip, strengths: r.strengths, weaknesses: r.weaknesses, ideas: r.ideas }]))
+    const sent = db.submissions.filter((x) => x.status === 'submitted' && x.answers?.v === 2)
+    return {
+      allowed: true,
+      people: db.profiles.filter((p) => p.active !== false && p.id !== ADMIN.id).length,
+      ideas: sent.flatMap((x) => x.answers.company_ideas ?? []).filter((t) => String(t).trim()).length,
+      answers: sent.map((x) => ({ v: 2, my_dept: x.answers.my_dept, depts: pickDept(x.answers.depts),
+        best_managers: (x.answers.best_managers ?? []).map((n) => ({ name: n.name })), best_employees: (x.answers.best_employees ?? []).map((n) => ({ name: n.name })),
+        best_departments: x.answers.best_departments ?? [], company_problems: x.answers.company_problems ?? [], company_strengths: x.answers.company_strengths ?? [] }))
+        .sort(() => Math.random() - 0.5),
+    }
   },
   survey_completion: () => {
     if (!(distributes() || currentUser.role === 'management')) return null

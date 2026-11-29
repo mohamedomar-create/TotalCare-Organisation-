@@ -1344,3 +1344,22 @@ body.demo .survey-only-bar { top: 42px; }
 .completion-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 14px; }
 .completion-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
 .completion-legend i.sent { background: #0f766e; } .completion-legend i.started { background: #5eead4; } .completion-legend i.todo { background: #e2e8f0; }
+
+/* Same names & answers */
+.unify-page h1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.unify-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.unify-group { margin: 0 0 12px; border-left: 4px solid #cbd5e1; }
+.unify-group.check { border-left-color: #d97706; }
+.unify-label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #64748b; flex: 1 1 260px; }
+.unify-label input { font-size: 16px; font-weight: 700; color: #0f172a; }
+.unify-count { font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }
+.unify-hint { color: #92400e; display: flex; align-items: center; gap: 6px; margin: 6px 0 0; }
+.unify-variants { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.unify-variants li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.unify-variants select, .unify-merge { width: auto; max-width: 100%; min-height: 36px; font-size: 13px; }
+.unify-preview { position: sticky; top: 16px; margin: 0; }
+.unify-rank { list-style: decimal; padding-left: 20px; margin: 4px 0 12px; display: grid; gap: 4px; }
+.unify-rank li span.grow { display: inline-block; min-width: 0; }
+.unify-rank li { font-size: 14px; }
+.unify-rank li b { margin: 0 8px; }
+@media (max-width: 900px) { .unify-layout { grid-template-columns: 1fr; } .unify-preview { position: static; } }
